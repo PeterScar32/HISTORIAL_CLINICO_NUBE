@@ -60,13 +60,13 @@ def test_PP04_no_se_elimina_a_si_mismo_ni_al_ultimo_medico(client):
 
 def test_PP05_el_personal_eliminado_no_reaparece_al_reiniciar(client):
     with SessionLocal() as db:
-        kn = db.query(auth.Usuario).filter(auth.Usuario.usuario == "knoya").first().id
+        kn = db.query(auth.Usuario).filter(auth.Usuario.usuario == "rcervantes").first().id
     assert client.delete(f"/auth/usuarios/{kn}").status_code == 200
     with SessionLocal() as db:
         auth.sembrar_usuarios(db)
-        assert db.query(auth.Usuario).filter(auth.Usuario.usuario == "knoya").count() == 1
+        assert db.query(auth.Usuario).filter(auth.Usuario.usuario == "rcervantes").count() == 1
     assert kn not in [x["id"] for x in client.get("/auth/usuarios").json()]
-    assert "knoya" not in [x["usuario"] for x in client.get("/auth/perfiles").json()]
+    assert "rcervantes" not in [x["usuario"] for x in client.get("/auth/perfiles").json()]
 
 
 def test_PP06_solo_medico(client, anonimo):

@@ -93,19 +93,20 @@ def test_CP09_reporte_unificado(client):
     assert client.get("/api/informe-consolidado/0000000").status_code == 404
 
 
-def test_CP10_eliminar_paciente_ficticio(client):
+def test_CP10_ocultar_paciente_ficticio(client, super_h):
     p, _ = nuevo(client, "7700008")
-    assert client.delete(f"/api/pacientes/{p['id']}").status_code == 400
-    r = client.delete(f"/api/pacientes/{p['id']}", params={"confirmar_ci": "7700008"})
-    assert r.status_code == 200
-    assert any(x["ci"] == "7700008" for x in client.get("/papelera").json())
+    assert client.delete(f"/api/pacientes/{p['id']}", params={"confirmar_ci": "7700008"}).status_code == 403
+    assert client.put(f"/api/pacientes/{p['id']}/visibilidad", json={"oculto": True}).status_code == 403
+    r = client.put(f"/api/pacientes/{p['id']}/visibilidad", json={"oculto": True}, headers=super_h)
+    assert r.status_code == 200 and r.json()["oculto"] is True
 
 
-def test_CP11_consultar_registro_eliminado(client):
+def test_CP11_consultar_registro_oculto(client, super_h):
     p, _ = nuevo(client, "7700009")
-    client.delete(f"/api/pacientes/{p['id']}", params={"confirmar_ci": "7700009"})
-    assert client.get("/pacientes/buscar/7700009").status_code == 404
-    assert client.get(f"/api/paciente-completo/{p['id']}").status_code == 404
+    client.put(f"/api/pacientes/{p['id']}/visibilidad", json={"oculto": True}, headers=super_h)
+    assert all(x["ci"] != "7700009" for x in client.get("/pacientes/").json())
+    assert any(x["ci"] == "7700009" for x in client.get("/pacientes/", params={"estado": "ocultos"}, headers=super_h).json())
+    assert client.get(f"/api/paciente-completo/{p['id']}").status_code == 200
 
 
 def test_ID01_identificador_es_el_ci_normalizado(client):

@@ -196,6 +196,7 @@ def ver_semaforo_evaluacion(evaluacion_id: int, db: Session = Depends(get_db)):
 def panel_semaforo(empresa: Optional[str] = None, desde: Optional[str] = None, hasta: Optional[str] = None,
                    solo_ultima: bool = False, db: Session = Depends(get_db)):
     q = db.query(models.Evaluacion, models.Paciente).join(models.Paciente, models.Evaluacion.paciente_id == models.Paciente.id)
+    q = q.filter(models.Paciente.oculto.is_(False))
     if empresa:
         q = q.filter(models.Evaluacion.empresa == normalizar_empresa(empresa))
     if desde:

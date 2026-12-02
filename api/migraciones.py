@@ -17,6 +17,8 @@ def aplicar_migraciones(engine):
         con.execute(text("CREATE TABLE IF NOT EXISTS usuarios (id SERIAL PRIMARY KEY)"))
         con.execute(text("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS especialidad VARCHAR"))
         con.execute(text("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS fichas_permitidas VARCHAR"))
+        con.execute(text("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS superusuario BOOLEAN NOT NULL DEFAULT false"))
+        con.execute(text("ALTER TABLE pacientes ADD COLUMN IF NOT EXISTS oculto BOOLEAN NOT NULL DEFAULT false"))
         for t in TABLAS:
             con.execute(text(f"ALTER TABLE {t} ADD COLUMN IF NOT EXISTS evaluacion_id INTEGER REFERENCES evaluaciones(id) ON DELETE CASCADE"))
             con.execute(text(f"ALTER TABLE {t} ADD COLUMN IF NOT EXISTS creado_en TIMESTAMP"))

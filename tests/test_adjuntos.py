@@ -64,16 +64,13 @@ def test_AD05_eliminar_audita(client):
     assert "ADJUNTO" in acciones and "ELIMINACION" in acciones
 
 
-def test_AD06_papelera_conserva_y_restaura_adjuntos(client):
+def test_AD06_ocultar_conserva_adjuntos(client, super_h):
     p, _ = nuevo(client, "7800004")
     client.post(f"/pacientes/{p['id']}/adjuntos", json={"nombre": "x.pdf", "contenido": b64(PDF)})
-    assert client.delete(f"/api/pacientes/{p['id']}", params={"confirmar_ci": "7800004"}).status_code == 200
-    item = [x for x in client.get("/papelera").json() if x["ci"] == "7800004"][0]
-    assert item["adjuntos"] == 1
-    assert client.post(f"/papelera/{item['id']}/restaurar").status_code == 200
+    assert client.delete(f"/api/pacientes/{p['id']}", params={"confirmar_ci": "7800004"}).status_code == 403
+    assert client.put(f"/api/pacientes/{p['id']}/visibilidad", json={"oculto": True}, headers=super_h).status_code == 200
     lista = client.get(f"/pacientes/{p['id']}/adjuntos").json()
     assert len(lista) == 1 and client.get(f"/adjuntos/{lista[0]['id']}").content == PDF
-
 
 def test_AD07_respaldo_incluye_adjuntos(client):
     p, _ = nuevo(client)

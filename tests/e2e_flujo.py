@@ -197,15 +197,8 @@ with sync_playwright() as pw:
 
     page.goto(f"{WEB}/lista_historial.html")
     page.wait_for_selector(f"text={ci}")
-    page.click(".btn-borrar")
-    page.wait_for_selector("text=NO HAY REGISTROS DISPONIBLES")
-    ok(any("escriba el CI" in m for m in dialogos), "borrar exige escribir el CI del paciente")
-    page.click(".btn-papelera")
-    page.wait_for_selector(f"#filasPapelera >> text={ci}")
-    captura(page, "10_papelera")
-    page.click("#filasPapelera button:has-text('Restaurar')")
-    page.wait_for_selector(f"#listaPacientes >> text={ci}", timeout=15000)
-    ok(True, "el paciente eliminado se restaura desde la papelera")
+    ok(page.locator(".btn-borrar").count() == 0, "la lista no ofrece eliminar pacientes")
+    ok(page.locator(".btn-ocultar").count() == 0 and not page.is_visible("#filtro-estado"), "un médico sin súper usuario no puede ocultar pacientes")
 
     b.close()
 

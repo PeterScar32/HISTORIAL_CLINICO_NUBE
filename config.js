@@ -79,6 +79,9 @@ function barraNavegacion() {
             padding: 8px 14px; font: 700 12px system-ui, sans-serif; cursor: pointer; letter-spacing: .03em; }
         #barra-nav button:hover { border-color: #60a5fa; color: #93c5fd; }
         @media print { #barra-nav, #caja-responsable, #aviso-servidor { display: none !important; } }
+        html.tema-claro { filter: invert(1) hue-rotate(180deg); }
+        html.tema-claro img, html.tema-claro video, html.tema-claro canvas, html.tema-claro #hoja, html.tema-claro .hoja, html.tema-claro .no-invertir { filter: invert(1) hue-rotate(180deg); }
+        @media print { html.tema-claro, html.tema-claro img, html.tema-claro #hoja, html.tema-claro .hoja { filter: none !important; } }
     `;
     document.head.appendChild(estilo);
     const barra = document.createElement("nav");
@@ -87,8 +90,35 @@ function barraNavegacion() {
     barra.innerHTML = `
         <button type="button" title="Atrás" onclick="history.back()">← Atrás</button>
         <button type="button" title="Adelante" onclick="history.forward()">Adelante →</button>
-        ${esInicio ? "" : '<button type="button" title="Inicio" onclick="location.href=\'index.html\'">🏠 Inicio</button>'}`;
+        ${esInicio ? "" : '<button type="button" title="Inicio" onclick="location.href=\'index.html\'">🏠 Inicio</button>'}
+        <button type="button" id="btn-tema" title="Cambiar entre modo noche y modo día" onclick="cambiarTema()"></button>`;
     document.body.appendChild(barra);
+    aplicarTema();
+}
+
+function paginaOscura() {
+    const fondo = el => getComputedStyle(el).backgroundColor;
+    let c = fondo(document.body);
+    if (/rgba\(0, 0, 0, 0\)|transparent/.test(c)) c = fondo(document.documentElement);
+    const n = (c.match(/\d+(\.\d+)?/g) || ["0", "0", "0"]).map(Number);
+    if (n.length > 3 && n[3] === 0) return true;
+    return (0.299 * n[0] + 0.587 * n[1] + 0.114 * n[2]) < 128;
+}
+
+function aplicarTema() {
+    let claro = false;
+    try { claro = localStorage.getItem("ohs_tema") === "claro"; } catch (e) {}
+    if (!document.documentElement.classList.contains("tema-claro")) document.documentElement.dataset.oscura = paginaOscura() ? "1" : "0";
+    document.documentElement.classList.toggle("tema-claro", claro && document.documentElement.dataset.oscura === "1");
+    const b = document.getElementById("btn-tema");
+    if (b) b.textContent = claro ? "🌙 Modo noche" : "☀️ Modo día";
+}
+
+function cambiarTema() {
+    let claro = false;
+    try { claro = localStorage.getItem("ohs_tema") === "claro"; } catch (e) {}
+    try { localStorage.setItem("ohs_tema", claro ? "oscuro" : "claro"); } catch (e) {}
+    aplicarTema();
 }
 
 const FICHA_DE_PAGINA = {
