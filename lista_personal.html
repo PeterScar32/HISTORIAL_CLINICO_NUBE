@@ -22,6 +22,7 @@
         td { padding: 12px 14px; border-bottom: 1px solid #1e293b; vertical-align: middle; }
         tr.inactivo td { opacity: .45; }
         .foto { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; border: 2px solid #1e293b; display: inline-flex; align-items: center; justify-content: center; background: #0f766e; font-size: 16px; }
+        .rol.super { color: #fdba74; border-color: #9a3412; background: rgba(154,52,18,.18); }
         .rol { display: inline-block; font-size: 10px; font-weight: 900; letter-spacing: .08em; padding: 3px 8px; border-radius: 999px; border: 1px solid; }
         .MEDICO { color: #86efac; border-color: #166534; } .ESPECIALISTA { color: #93c5fd; border-color: #1e40af; }
         .ENFERMERIA { color: #fcd34d; border-color: #92400e; } .LECTURA { color: #cbd5e1; border-color: #475569; }
@@ -42,7 +43,7 @@
         .nota { color: #94a3b8; font-size: 12px; line-height: 1.5; margin-top: 14px; }
         @media print { body { background: #fff; color: #000; padding: 0; } .barra, .acciones, .no-print { display: none !important; } .caja { border-color: #ccc; background: #fff; } th, .tenue { color: #333; } }
     </style>
-    <script src="config.js?v=13"></script>
+    <script src="config.js?v=14"></script>
 </head>
 <body>
 <div class="contenedor">
@@ -59,7 +60,7 @@
             <tbody id="tabla"><tr><td colspan="8" class="tenue">Cargando…</td></tr></tbody>
         </table>
     </div>
-    <p class="nota"><strong>Roles:</strong> <span class="rol MEDICO">MÉDICO</span> acceso completo y administración · <span class="rol ESPECIALISTA">ESPECIALISTA</span> llena solo sus fichas y consulta expedientes · <span class="rol ENFERMERIA">ENFERMERÍA</span> registra pacientes, declaración y fichas, sin semáforo ni informes · <span class="rol LECTURA">LECTURA</span> solo consulta, no modifica nada.</p>
+    <p class="nota"><strong>Roles:</strong> <span class="rol MEDICO">MÉDICO</span> acceso completo y administración · <span class="rol ESPECIALISTA">ESPECIALISTA</span> llena solo sus fichas y consulta expedientes · <span class="rol ENFERMERIA">ENFERMERÍA</span> registra pacientes, declaración y fichas, sin semáforo ni informes · <span class="rol LECTURA">LECTURA</span> solo consulta, no modifica nada · <span class="rol super">SÚPER USUARIO</span> único perfil que puede ocultar y volver a mostrar pacientes; los pacientes no se eliminan.</p>
 </div>
 
 <dialog id="dlg">
@@ -124,14 +125,14 @@
                 <td>${fotoDe(u)}</td>
                 <td><strong>${esc(u.nombre)}</strong></td>
                 <td class="tenue">${esc(u.usuario)}</td>
-                <td><span class="rol ${esc(u.rol)}">${esc(ROL_TXT[u.rol] || u.rol)}</span></td>
+                <td><span class="rol ${esc(u.rol)}">${esc(ROL_TXT[u.rol] || u.rol)}</span>${u.superusuario ? ' <span class="rol super" title="Único perfil que puede ocultar y volver a mostrar pacientes">SÚPER USUARIO</span>' : ''}</td>
                 <td>${esc(u.especialidad || "—")}<div class="tenue">${esc(u.cargo || "")}</div></td>
                 <td class="tenue">${u.rol === "ESPECIALISTA" ? esc(u.fichas_permitidas.map(f => NOMBRE_FICHA[f] || f).join(", ")) : (u.rol === "MEDICO" ? "Todas" : u.rol === "ENFERMERIA" ? "Registro de datos" : "Ninguna")}</td>
                 <td>${u.activo ? "Activo" : "Desactivado"}${u.debe_cambiar ? '<div class="tenue">Clave temporal pendiente</div>' : ""}</td>
                 <td class="no-print"><div class="acciones">
                     <button class="sec" type="button" onclick="abrirEdicion(${u.id})">Editar</button>
                     <button class="sec" type="button" onclick="restablecer(${u.id})">Nueva clave temporal</button>
-                    ${u.id === yo.id ? "" : `<button class="${u.activo ? "peligro" : "sec"}" type="button" onclick="alternar(${u.id}, ${!u.activo})">${u.activo ? "Desactivar" : "Activar"}</button>
+                    ${u.id === yo.id || u.superusuario ? "" : `<button class="${u.activo ? "peligro" : "sec"}" type="button" onclick="alternar(${u.id}, ${!u.activo})">${u.activo ? "Desactivar" : "Activar"}</button>
                     <button class="peligro btn-eliminar-personal" type="button" onclick="eliminar(${u.id})">🗑️ Eliminar</button>`}
                 </div></td>
             </tr>`).join("");

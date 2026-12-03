@@ -50,6 +50,7 @@ class Usuario(Base):
     pass_hash = Column(String)
     debe_cambiar = Column(Boolean, default=True)
     activo = Column(Boolean, default=True)
+    superusuario = Column(Boolean, default=False, nullable=False, server_default="false")
     creado_en = Column(DateTime, server_default=func.now())
 
 
@@ -60,6 +61,8 @@ PERFILES_INICIALES = [
     ("lquinteros", "LUIS QUINTEROS AILLÓN", "Gerente General", ROL_MEDICO, "img/lquinteros.jpg", 4),
     ("enfermeria", "ENFERMERÍA", "Registro de datos y fichas", ROL_ENFERMERIA, None, 5),
 ]
+
+SUPERUSUARIOS = {"knoya"}
 
 RUTAS_PUBLICAS = {"/", "/auth/perfiles", "/auth/login"}
 
@@ -134,6 +137,8 @@ def sembrar_usuarios(db: Session):
         if not u:
             u = Usuario(usuario=usuario, nombre=nombre, cargo=cargo, rol=rol, foto=foto, orden=orden, debe_cambiar=True)
             db.add(u)
+        if usuario in SUPERUSUARIOS and not u.superusuario:
+            u.superusuario = True
         if not u.pass_hash and claves.get(usuario):
             u.pass_hash = hash_clave(claves[usuario])
             u.debe_cambiar = True
@@ -143,10 +148,14 @@ def sembrar_usuarios(db: Session):
 def publico(u: Usuario):
     return {"id": u.id, "usuario": u.usuario, "nombre": u.nombre, "cargo": u.cargo, "rol": u.rol,
             "especialidad": u.especialidad, "fichas_permitidas": [f for f in (u.fichas_permitidas or "").split(",") if f],
-            "foto": u.foto, "debe_cambiar": bool(u.debe_cambiar)}
+            "foto": u.foto, "debe_cambiar": bool(u.debe_cambiar), "superusuario": bool(u.superusuario)}
 
 
 def permitido(u: Usuario, metodo: str, ruta: str) -> bool:
+    if metodo == "DELETE" and re.fullmatch(r"/api/pacientes/\d+", ruta):
+        return False
+    if re.fullmatch(r"/api/pacientes/\d+/visibilidad", ruta):
+        return bool(u.superusuario)
     if u.rol == ROL_MEDICO:
         return True
     if ruta.startswith(PREFIJOS_ADMIN):
@@ -275,6 +284,8 @@ def eliminar_usuario(usuario_id: int, request: Request, db: Session = Depends(ge
     u = usuario_disponible(db, usuario_id)
     if u.id == getattr(request.state, "usuario", {}).get("uid"):
         raise HTTPException(status_code=400, detail="No puede eliminarse a sí mismo")
+    if u.superusuario:
+        raise HTTPException(status_code=400, detail="La cuenta del súper usuario no se puede eliminar")
     instantanea = {k: v for k, v in publico(u).items() if k != "debe_cambiar"} | {"activo": bool(u.activo)}
     u.activo = False
     if not db.query(Usuario).filter(Usuario.rol == ROL_MEDICO, Usuario.activo.is_(True)).count():
@@ -337,6 +348,8 @@ def editar_usuario(usuario_id: int, data: dict, request: Request, db: Session = 
     actual = getattr(request.state, "usuario", {}).get("uid")
     if u.id == actual and (campos.get("activo") is False or campos.get("rol", ROL_MEDICO) != ROL_MEDICO):
         raise HTTPException(status_code=400, detail="No puede desactivarse ni quitarse el rol de médico a sí mismo")
+    if u.superusuario and (campos.get("activo") is False or campos.get("rol", ROL_MEDICO) != ROL_MEDICO):
+        raise HTTPException(status_code=400, detail="La cuenta del súper usuario debe seguir activa y con rol de médico")
     for k, v in campos.items():
         setattr(u, k, v)
     if u.rol == ROL_ESPECIALISTA and not u.fichas_permitidas:

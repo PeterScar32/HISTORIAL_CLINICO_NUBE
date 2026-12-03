@@ -8,6 +8,7 @@ class Paciente(Base):
     apellido = Column(String)
     ci = Column(String, unique=True, index=True)
     codigo_paciente = Column(String, index=True)
+    oculto = Column(Boolean, default=False, nullable=False, server_default="false")
 
 class Evaluacion(Base):
     __tablename__ = "evaluaciones"

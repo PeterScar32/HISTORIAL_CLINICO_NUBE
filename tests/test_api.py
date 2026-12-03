@@ -100,16 +100,14 @@ def test_historial_clinico_guarda_todos_los_campos(client, paciente):
     assert r[0]["codigo_paciente"] == paciente["ci"]
 
 
-def test_borrar_paciente_borra_sus_fichas(client, paciente):
+def test_pacientes_no_se_eliminan(client, paciente, super_h):
     pid, ci = paciente["id"], paciente["ci"]
     client.post("/filiacion/", json={"paciente_id": pid, "edad": "30"})
     client.post("/guardar-osteomuscular", json={"codigo_paciente": ci, "concepto_aptitud": "APTO"})
-    client.post("/guardar-aptitud-fisica", json={"codigo_paciente": ci})
-    client.post("/guardar-psicologia", json={"codigo_paciente": ci})
-    assert client.delete(f"/api/pacientes/{pid}", params={"confirmar_ci": ci}).status_code == 200
-    assert client.get(f"/api/paciente-completo/{pid}").status_code == 404
-    assert client.get("/filtrar-osteomuscular/APTO").json() == []
-    assert client.delete(f"/api/pacientes/{pid}", params={"confirmar_ci": ci}).status_code == 404
+    assert client.delete(f"/api/pacientes/{pid}", params={"confirmar_ci": ci}).status_code == 403
+    assert client.delete(f"/api/pacientes/{pid}", params={"confirmar_ci": ci}, headers=super_h).status_code == 403
+    assert client.get(f"/api/paciente-completo/{pid}").status_code == 200
+    assert len(client.get("/filtrar-osteomuscular/APTO").json()) == 1
 
 
 def test_personal(client):
@@ -300,7 +298,7 @@ def test_permisos_enfermeria(anonimo):
     assert anonimo.get("/semaforo", headers=med).status_code == 200
     f = next(x for x in anonimo.get(f"/semaforo/evaluacion/{pid and anonimo.get(f'/pacientes/{pid}/evaluaciones', headers=med).json()[0]['id']}", headers=med).json()["fichas"] if x["clave"] == "declaracion")
     assert f["registrado_por"].startswith("ENFERMERÍA") and f["profesional"] is None
-    assert anonimo.delete(f"/api/pacientes/{pid}", params={"confirmar_ci": "E1"}, headers=med).status_code == 200
+    assert anonimo.delete(f"/api/pacientes/{pid}", params={"confirmar_ci": "E1"}, headers=med).status_code == 403
 
 
 def test_restablecer_clave(client):
@@ -380,10 +378,38 @@ def test_permisos_nuevas_rutas(anonimo):
     assert anonimo.get("/admin/respaldo").status_code == 401
 
 
-def test_borrado_queda_auditado(client, paciente):
-    client.delete(f"/api/pacientes/{paciente['id']}", params={"confirmar_ci": paciente["ci"]})
+def test_ocultar_queda_auditado(client, paciente, super_h):
+    client.put(f"/api/pacientes/{paciente['id']}/visibilidad", json={"oculto": True}, headers=super_h)
     a = client.get("/auditoria", params={"paciente_id": paciente["id"]}).json()
-    assert any(x["accion"] == "ELIMINACION" and "9999001" in x["valor_anterior"] for x in a)
+    assert any(x["accion"] == "MODIFICACION" and x["campo"] == "oculto" and x["usuario"].startswith("KARLA") for x in a)
+
+
+def test_solo_superusuario_oculta_y_muestra(client, paciente, super_h):
+    from tests.conftest import iniciar
+    pid = paciente["id"]
+    ruta = f"/api/pacientes/{pid}/visibilidad"
+    assert client.put(ruta, json={"oculto": True}).status_code == 403
+    enf = {"Authorization": f"Bearer {iniciar(client, 'enfermeria', 'temporal-5', 'clave-enf-123')}"}
+    assert client.put(ruta, json={"oculto": True}, headers=enf).status_code == 403
+    assert client.put(ruta, json={"oculto": True}, headers=super_h).json()["oculto"] is True
+    assert all(p["id"] != pid for p in client.get("/pacientes/").json())
+    assert all(p["id"] != pid for p in client.get("/pacientes/", params={"estado": "todos"}).json())
+    assert client.get("/pacientes/busqueda", params={"q": "PEREZ"}).json() == []
+    assert [p["id"] for p in client.get("/pacientes/", params={"estado": "ocultos"}, headers=super_h).json()] == [pid]
+    assert len(client.get("/pacientes/busqueda", params={"q": "PEREZ"}, headers=super_h).json()) == 1
+    assert client.get(f"/api/paciente-completo/{pid}").status_code == 200
+    assert client.put(ruta, json={"oculto": False}, headers=super_h).json()["oculto"] is False
+    assert any(p["id"] == pid for p in client.get("/pacientes/").json())
+    assert client.put("/api/pacientes/99999/visibilidad", json={"oculto": True}, headers=super_h).status_code == 404
+
+
+def test_cuenta_superusuario_protegida(client):
+    us = client.get("/auth/usuarios").json()
+    knoya = next(u for u in us if u["usuario"] == "knoya")
+    assert knoya["superusuario"] is True
+    assert sum(u["superusuario"] for u in us) == 1
+    assert client.delete(f"/auth/usuarios/{knoya['id']}").status_code == 400
+    assert client.put(f"/auth/usuarios/{knoya['id']}", json={"activo": False}).status_code == 400
 
 
 def test_ficha_en_evaluacion_elegida_por_cabecera(client, paciente):

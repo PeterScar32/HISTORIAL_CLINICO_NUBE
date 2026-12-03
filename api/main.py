@@ -160,9 +160,31 @@ def guardar_p3(data: dict, db: Session = Depends(get_db)):
     return upsert_p3(db, data)
 
 # ----------- GESTION PACIENTES -----------
+def es_superusuario(request: Request, db: Session) -> bool:
+    from .auth import Usuario
+    uid = (getattr(request.state, "usuario", None) or {}).get("uid")
+    u = db.query(Usuario).filter(Usuario.id == uid).first() if uid else None
+    return bool(u and u.superusuario)
+
 @app.get("/pacientes/")
-def listar_pacientes(db: Session = Depends(get_db)):
-    return db.query(models.Paciente).order_by(models.Paciente.apellido, models.Paciente.nombre).all()
+def listar_pacientes(request: Request, estado: str = "activos", db: Session = Depends(get_db)):
+    q = db.query(models.Paciente)
+    if not es_superusuario(request, db) or estado == "activos":
+        q = q.filter(models.Paciente.oculto.is_(False))
+    elif estado == "ocultos":
+        q = q.filter(models.Paciente.oculto.is_(True))
+    return q.order_by(models.Paciente.apellido, models.Paciente.nombre).all()
+
+@app.put("/api/pacientes/{paciente_id}/visibilidad")
+def cambiar_visibilidad(paciente_id: int, data: dict, request: Request, db: Session = Depends(get_db)):
+    if not es_superusuario(request, db):
+        raise HTTPException(status_code=403, detail="Solo el súper usuario puede ocultar o mostrar pacientes")
+    p = db.query(models.Paciente).filter(models.Paciente.id == paciente_id).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Paciente no encontrado")
+    p.oculto = bool(data.get("oculto"))
+    db.commit()
+    return {"id": p.id, "oculto": p.oculto}
 
 @app.post("/pacientes/")
 def registrar_paciente(data: dict, db: Session = Depends(get_db)):
@@ -191,7 +213,7 @@ def listar_evaluaciones(paciente_id: int, db: Session = Depends(get_db)):
     return res
 
 @app.get("/pacientes/busqueda")
-def buscar_pacientes(q: str = "", db: Session = Depends(get_db)):
+def buscar_pacientes(request: Request, q: str = "", db: Session = Depends(get_db)):
     texto = " ".join(q.upper().split())
     if len(texto) < 2:
         return []
@@ -199,7 +221,10 @@ def buscar_pacientes(q: str = "", db: Session = Depends(get_db)):
     palabras = texto.split()
     nombre_completo = func.upper(func.concat(models.Paciente.apellido, " ", models.Paciente.nombre))
     filtros.append(and_(*[nombre_completo.ilike(f"%{w}%") for w in palabras]))
-    filas = db.query(models.Paciente).filter(or_(*filtros)).order_by(models.Paciente.apellido, models.Paciente.nombre).limit(20).all()
+    consulta = db.query(models.Paciente).filter(or_(*filtros))
+    if not es_superusuario(request, db):
+        consulta = consulta.filter(models.Paciente.oculto.is_(False))
+    filas = consulta.order_by(models.Paciente.apellido, models.Paciente.nombre).limit(20).all()
     return [{"id": x.id, "ci": x.ci, "nombre": f"{x.apellido} {x.nombre}",
              "evaluaciones": db.query(models.Evaluacion).filter(models.Evaluacion.paciente_id == x.id).count()} for x in filas]
 

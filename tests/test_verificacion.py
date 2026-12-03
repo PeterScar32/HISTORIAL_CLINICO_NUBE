@@ -103,33 +103,21 @@ def test_V05_editar_una_evaluacion_no_altera_las_anteriores(client):
     assert mods == []
 
 
-def test_V06_eliminacion_confirmada_papelera_y_restauracion(client):
+def test_V06_ocultar_conserva_expediente(client, super_h):
     p, e = nuevo(client, "V06")
     client.post("/filiacion/", json={"paciente_id": p["id"], "edad": "33"})
     client.post("/guardar-aptitud", json={"codigo_paciente": "V06", "resultado": "APTO"})
     e2 = client.post("/evaluaciones/", json={"paciente_id": p["id"]}).json()
     client.post("/guardar-aptitud", json={"codigo_paciente": "V06", "resultado": "NO APTO"})
     antes = client.get(f"/api/expediente/{p['id']}", params={"evaluacion_id": e["id"]}).json()
-
-    assert client.delete(f"/api/pacientes/{p['id']}").status_code == 400
-    assert client.delete(f"/api/pacientes/{p['id']}", params={"confirmar_ci": "OTRO"}).status_code == 400
-    assert client.get(f"/api/expediente/{p['id']}").status_code == 200
-    assert client.delete(f"/api/pacientes/{p['id']}", params={"confirmar_ci": "v06"}).status_code == 200
-    assert client.get(f"/api/expediente/{p['id']}").status_code == 404
-    pap = client.get("/papelera").json()
-    assert pap[0]["ci"] == "V06" and pap[0]["evaluaciones"] == 2
-
-    assert client.post(f"/papelera/{pap[0]['id']}/restaurar").json()["restaurado"] is True
+    assert client.delete(f"/api/pacientes/{p['id']}", params={"confirmar_ci": "V06"}).status_code == 403
+    assert client.put(f"/api/pacientes/{p['id']}/visibilidad", json={"oculto": True}, headers=super_h).status_code == 200
+    assert client.put(f"/api/pacientes/{p['id']}/visibilidad", json={"oculto": False}, headers=super_h).status_code == 200
     despues = client.get(f"/api/expediente/{p['id']}", params={"evaluacion_id": e["id"]}).json()
     assert despues["fichas"]["aptitud"] == antes["fichas"]["aptitud"]
     assert despues["fichas"]["declaracion"]["edad"] == "33"
     assert client.get(f"/api/expediente/{p['id']}", params={"evaluacion_id": e2["id"]}).json()["fichas"]["aptitud"]["resultado"] == "NO APTO"
-    assert client.post(f"/papelera/{pap[0]['id']}/restaurar").status_code == 404
-    acciones = [a["accion"] for a in client.get("/auditoria", params={"paciente_id": p["id"]}).json()]
-    assert "ELIMINACION" in acciones and "RESTAURACION" in acciones
-    n = client.post("/pacientes/", json={"nombre": "X", "apellido": "Y", "ci": "V06B"}).json()
-    assert n["id"] != p["id"]
-
+    assert client.post("/pacientes/", json={"nombre": "X", "apellido": "Y", "ci": "V06"}).json()["existente"] is True
 
 def test_V07_quitar_ficticios_no_toca_otros_pacientes(client):
     real = client.post("/pacientes/", json={"nombre": "NO", "apellido": "DEMO", "ci": "V07"}).json()
